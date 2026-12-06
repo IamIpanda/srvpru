@@ -1,5 +1,7 @@
 //! The core plugin: seats players, creates the provider and wires the room to ygopro.
 
+use std::sync::Arc;
+
 use log::debug;
 use futures::StreamExt;
 
@@ -8,6 +10,7 @@ use ygopro_data::message::ctos;
 use ygopro_handler::RoomProvider;
 
 use crate::message as srvpro;
+use crate::mode::Provider;
 use crate::mode::RoomProviderConfiguration;
 use crate::room::*;
 
@@ -75,6 +78,7 @@ async fn on_join_game_create(room: &mut Room, states: &mut Anymap) {
         room_sender.unbounded_send(Request::Ex(srvpro::CreateProvider.into(), 0)).ok();
         let finish_signal = provider.get_finish_signal();
         room.provider = Some(provider);
+        room.stoc_streams_guard = Some(Arc::new(ProviderOutputSentinel(room.request_sender.clone())));
         tokio::spawn(async move {
             finish_signal.await;
             room_sender.unbounded_send(Request::Ex(srvpro::ProviderTerminate.into(), 0)).ok();
@@ -89,6 +93,7 @@ async fn on_join_game_create(room: &mut Room, states: &mut Anymap) {
 #[register_to(CTOS_HANDLERS as ClientToServerHandler)]
 async fn on_join_game(room: &mut Room, player: usize) {
     let request_sender = room.request_sender.clone();
+    let Some(provider_output_guard) = room.stoc_streams_guard.clone() else { return };
     let Some(provider_stream) = room.players[player].client_to_server_stream_towards_provider.take() else { return };
     let Some(provider) = room.provider.as_mut() else { return };
     let mut server_to_client_stream = provider.add(provider_stream);
@@ -96,12 +101,20 @@ async fn on_join_game(room: &mut Room, player: usize) {
         while let Some(message) = server_to_client_stream.next().await {
             request_sender.unbounded_send(Request::STOC(message, player)).ok();
         }
+        drop(provider_output_guard);
     });
 }
 
 #[handler(srvpro::ProviderTerminate, module = "srvpro::core")]
 #[register_to(SRVPRO_HANDLERS as SrvproMessageHandler)]
-async fn on_provider_terminate() -> &'static str {
+fn on_provider_terminate(room: &mut Room) {
+    room.provider = None;
+    drop(room.stoc_streams_guard.take());
+}
+
+#[handler(srvpro::ProviderDrained, module = "srvpro::core")]
+#[register_to(SRVPRO_HANDLERS as SrvproMessageHandler)]
+fn on_provider_drained() -> &'static str {
     "terminate"
 }
 
@@ -118,4 +131,11 @@ async fn on_terminate(room: &mut Room) {
     let mut rooms = ROOMS.write();
     rooms.remove(&room.name);
     log::debug!("Room {} terminated.", room.name)
+}
+
+#[command(module = "srvpro::core")]
+#[register_to(SRVPRO_COMMANDS as CommandHandler with &'static str)]
+fn terminate(room: &mut Room) {
+    let Some(Provider::Embedded(host)) = &room.provider else { return };
+    host.ctos_sender.send(ygopro::duel::Request::Command { name: "terminate", arguments: None }).ok();
 }

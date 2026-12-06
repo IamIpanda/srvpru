@@ -1,0 +1,30 @@
+[package]
+name = "srvpro-portal"
+version = "0.1.1"
+description = "The web portal for the srvpro duel server."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+readme = "README.md"
+include = ["README.md", "src/*.rs", "src/plugin/**", "src/adapter/**", "srvpro-portal.pack", "srvpro-portal-adapter.pack"]
+
+[dependencies]
+anymap3 = { version = "1", default-features = false, features = ["hashbrown"] }
+axum = "0.8"
+http-body-util = { version = "0.1", optional = true }
+include_bytes_aligned = { version = "0.2", optional = true }
+linkme = "0.3"
+serde = { version = "1", features = ["derive"] }
+srvpro = { workspace = true }
+srvpro-api = { workspace = true }
+tokio = { version = "1", features = ["fs"] }
+tower-http = { version = "0.6", features = ["fs"] }
+web-static-pack = { version = "0.5", optional = true }
+ygopro-derive = "0"
+ygopro-handler = { version = "0", default-features = false }
+
+[features]
+embedded-http = ["dep:http-body-util", "dep:web-static-pack"]
+embedded-portal = ["embedded-http", "dep:include_bytes_aligned"]
+adapter = []
+embedded-adapter = ["embedded-http", "adapter", "dep:include_bytes_aligned"]

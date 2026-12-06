@@ -11,28 +11,12 @@ use serde::Serialize;
 
 use crate::auth;
 use crate::config;
-use crate::portal::ConfigField;
-use crate::portal::ConfigFieldKind;
-use crate::portal::ConfigTab;
-use crate::portal::ConfigTabContent;
-use srvpro::configuration;
 use srvpro::managers::config_manager;
 
 const PERMISSION: &str = "change_settings";
 const FILE_NAME: &str = "dialogues";
 const FIELD: &str = "dialogues";
 const KEY: &str = "dialogues_dialogues";
-
-#[distributed_slice(crate::portal::PORTAL_CONFIG_TABS)]
-pub static CONFIG: ConfigTab = ConfigTab {
-    plugin: srvpro::plugin::dialogues::NAME,
-    title: "登场台词",
-    order: 22,
-    toggle: true,
-    content: ConfigTabContent::Fields(&[
-        ConfigField { key: "dialogues_dialogues", label: "台词", kind: ConfigFieldKind::Json, default: "{}", options: &[] },
-    ]),
-};
 
 #[derive(Deserialize)]
 struct DialoguesRequest {
@@ -56,7 +40,7 @@ async fn change_dialogues(Json(request): Json<DialoguesRequest>) -> Result<Json<
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
     config_manager::update(vec![(KEY.to_string(), request.dialogues.to_string())]);
-    configuration::rebuild_and_notify(&[srvpro::plugin::dialogues::NAME]).await;
+    srvpro::process(srvpro::message::AssembleConfiguration::from(srvpro::plugin::dialogues::NAME).into()).await;
     Ok(Json(DialoguesResult { message: "dialogue ok".to_string(), payload: request.dialogues }))
 }
 

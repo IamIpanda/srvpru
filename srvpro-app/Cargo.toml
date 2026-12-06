@@ -1,6 +1,6 @@
 [package]
 name = "srvpro-app"
-version = "0.1.4"
+version = "0.1.5"
 publish = false
 edition.workspace = true
 license-file.workspace = true
@@ -15,13 +15,17 @@ log = "0.4"
 
 srvpro.workspace = true
 srvpro-api = { workspace = true, optional = true }
+srvpro-portal = { workspace = true, optional = true }
 srvpro-windbot = { workspace = true, optional = true }
 
 [features]
-default = ["api", "zip", "card", "forge", "official"]
+default = ["api", "portal", "adapter", "zip", "card", "forge", "official"]
 api = ["dep:srvpro-api"]
+portal = ["api", "dep:srvpro-portal"]
+adapter = ["portal", "srvpro-portal/adapter"]
 embedded-windbot = ["dep:srvpro-windbot"]
-embedded-portal = ["srvpro-api/embedded-portal"]
+embedded-portal = ["portal", "srvpro-portal/embedded-portal"]
+embedded-adapter = ["adapter", "srvpro-portal/embedded-adapter"]
 zip = ["srvpro/zip"]
 card = ["srvpro/card"]
 forge = ["srvpro/forge"]

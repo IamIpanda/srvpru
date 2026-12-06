@@ -9,8 +9,10 @@ use ygopro_derive::command;
 use ygopro_derive::handler;
 use ygopro_derive::register_to;
 
+use crate::plugin::base::stage::Stage;
 use crate::plugin::chat_command::ChatCommandHandler;
 use crate::plugin::chat_command::CHAT_COMMANDS;
+use crate::plugin::hide_name;
 use crate::plugin::register_dependencies;
 use crate::room::Anymap;
 use crate::room::Room;
@@ -23,7 +25,8 @@ pub static NAME: &'static str = module_path!();
 
 register_dependencies!(
     crate::plugin::base::name::NAME,
-    crate::plugin::base::position::NAME
+    crate::plugin::base::position::NAME,
+    crate::plugin::base::stage::NAME
 );
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -57,12 +60,14 @@ fn color(room: &mut Room, _states: &mut Anymap, index: usize, args: &str) {
 
 #[handler(stoc::Chat)]
 #[register_to(STOC_HANDLERS as ServerToClientHandler)]
-fn on_chat(room: &mut Room, chat: &stoc::Chat) -> Option<stoc::Chat> {
+fn on_chat(room: &mut Room, index: usize, stage: &mut Stage, chat: &stoc::Chat) -> Option<stoc::Chat> {
     let stoc::ChatSource::Player(Netplayer::Player(pid)) = chat.player else { return None };
     if pid >= 4 { return None }
     let Some(sender) = room.players.iter().find(|(_, player)| player.states.get::<Netplayer>() == Some(&Netplayer::Player(pid))) else { return None };
     let Some(color) = sender.1.states.get::<ChatColor>() else { return None };
-    let Some(name) = sender.1.states.get::<String>() else { return None };
+    if sender.1.states.get::<String>().is_none() { return None }
+    let hide_name_configuration = room.configuration.configurations.get::<hide_name::Configuration>().cloned().unwrap_or_default();
+    let name = hide_name::may_masked_name(index, Netplayer::Player(pid), stage, hide_name_configuration, sender.1);
     Some(stoc::Chat {
         player: color.0.into(),
         msg: format!("{}: {}", name, chat.msg).into(),

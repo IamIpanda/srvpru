@@ -21,6 +21,7 @@ use ygopro_derive::Configuration;
 use ygopro_handler::All;
 
 use crate::message as srvpro;
+use crate::plugin::base::position::Host;
 use crate::plugin::register_dependencies;
 use crate::plugin::base::first_attack::FirstAttack;
 use crate::plugin::base::ip::get_ip;
@@ -73,7 +74,7 @@ pub struct ReportPlayer {
     pub pos: Netplayer,
     pub name: String,
     pub origin_name: String,
-    pub score: usize,
+    pub score: i32,
     pub decks: Vec<Deck>,
     pub ip: Ipv4Addr,
     pub first: Vec<bool>,
@@ -112,9 +113,9 @@ async fn on_create_provider(room: &mut Room, states: &mut Anymap) {
     states.insert(receiver);
 }
 
-#[handler(srvpro::Terminate)]
-#[register_to(SRVPRO_HANDLERS as SrvproMessageHandler)]
-fn on_terminate(room: &mut Room, states: &mut Anymap, score: &mut Score, first_attack: &mut FirstAttack, start_time: &mut StartTime, tag: TagFlag) {
+#[handler(stoc::DuelEnd)]
+#[register_to(STOC_HANDLERS as ServerToClientHandler)]
+fn on_duel_end(room: &mut Room, states: &mut Anymap, _: Host, score: &mut Score, first_attack: &mut FirstAttack, start_time: &mut StartTime, tag: TagFlag) {
     let replays = states.remove::<broadcast::Receiver<ReplayWithName>>().map(|mut receiver| {
         let mut collected = Vec::new();
         while let Ok(replay) = receiver.try_recv() { collected.push(replay); }
@@ -146,7 +147,7 @@ pub fn build_report(room: &Room, score: &Score, first_attack: &FirstAttack, star
             pos: netplayer,
             name: player.states.get::<String>().cloned().unwrap_or_default(),
             origin_name: player.states.get::<OriginName>().map(|origin_name| origin_name.0.clone()).unwrap_or_default(),
-            score: winners.iter().filter(|winner| **winner == Some(team)).count(),
+            score: if score.dropped == Some(netplayer) { -9 } else { winners.iter().filter(|winner| **winner == Some(team)).count() as i32 },
             decks: player.states.get::<Vec<Deck>>().cloned().unwrap_or_default(),
             ip: get_ip(player),
             first: first_attack.first_attack.iter().map(|attacker| team_of(tag.0, *attacker) == team).collect(),

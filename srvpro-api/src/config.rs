@@ -85,9 +85,9 @@ pub fn directory() -> std::path::PathBuf {
     std::env::var("SRVPRO_CONFIG_PATH").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../srvpro/config").to_string()).into()
 }
 
-#[handler(srvpro::message::Init, priority = 20)]
+#[after(srvpro::message::LoadSettings)]
 #[register_to(srvpro::SRVPRO_GLOBAL_HANDLERS as srvpro::GlobalHandler)]
-fn on_init(init: &mut srvpro::message::Init) {
+fn on_load_settings() {
     let mut configurations = anymap3::Map::<dyn anymap3::CloneAny + Send + Sync>::new();
     crate::Configuration::default_configuration(&mut configurations).ok();
     let Some(database) = configurations.remove::<crate::Configuration>().map(|configuration| configuration.database) else { return };
@@ -95,20 +95,22 @@ fn on_init(init: &mut srvpro::message::Init) {
     let connection = match Connection::open(&database) {
         Ok(connection) => connection,
         Err(error) => {
-            log::warn!("cannot open {database}: {error}");
+            log::warn!("open {database} failed: {error}. For new setup you can ignore this warning.");
             return;
         }
     };
     match read(&connection) {
-        Ok(entries) => {
-            let enabled = entries.iter().find(|(key, _)| key.as_str() == API_ENABLED_PLUGINS_KEY).map(|(_, value)| value.as_str());
-            let disabled = entries.iter().find(|(key, _)| key.as_str() == API_DISABLED_PLUGINS_KEY).map(|(_, value)| value.as_str());
-            configuration::apply_plugin_lists(init, enabled, disabled);
-            config_manager::update(entries);
-        }
+        Ok(entries) => config_manager::update(entries),
         Err(error) => log::warn!("cannot read config table from {database}: {error}"),
     }
     *database::CONNECTION.lock() = Some(connection);
+}
+
+#[handler(srvpro::message::DecidePluginList, priority = 13)]
+#[register_to(srvpro::SRVPRO_GLOBAL_HANDLERS as srvpro::GlobalHandler)]
+fn on_decide_plugin_list(decide_plugin_list: &mut srvpro::message::DecidePluginList) {
+    let config_manager = config_manager::load();
+    configuration::calculate_plugin_lists(&mut decide_plugin_list.enable_plugins, config_manager.get(API_ENABLED_PLUGINS_KEY), config_manager.get(API_DISABLED_PLUGINS_KEY));
 }
 
 fn read(connection: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
@@ -139,7 +141,7 @@ pub(crate) fn set(key: &str, value: &str) -> rusqlite::Result<()> {
     Ok(())
 }
 
-pub(crate) fn set_plugin_enabled(plugin_name: &str, enabled: bool) {
+pub(crate) fn save_plugin_enabled(plugin_name: &str, enabled: bool) {
     for (key, matched) in [(API_ENABLED_PLUGINS_KEY, enabled), (API_DISABLED_PLUGINS_KEY, !enabled)] {
         let value = {
             let current = config_manager::load();

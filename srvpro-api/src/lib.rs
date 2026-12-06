@@ -11,14 +11,11 @@ use axum::response::Response;
 use tower::ServiceExt;
 use ygopro_derive::Configuration;
 
-use crate::portal::*;
-
 pub mod auth;
 pub mod bootstrap;
 pub mod config;
 pub mod database;
 pub mod plugin;
-pub mod portal;
 
 #[macro_use]
 extern crate ygopro_derive;
@@ -51,20 +48,6 @@ pub struct Configuration {
     pub name: String,
 }
 
-#[distributed_slice(PORTAL_CONFIG_TABS)]
-static GENERAL_TAB: ConfigTab = ConfigTab {
-    plugin: "srvpro::core",
-    title: "通用",
-    order: 0,
-    toggle: false,
-    content: ConfigTabContent::Fields(&[
-        ConfigField { key: "api_name", label: "服务器名称", kind: ConfigFieldKind::Text, default: "Srvpru Server", options: &[] },
-        ConfigField { key: "auth_token_ttl_days", label: "登录有效期（天）", kind: ConfigFieldKind::Text, default: "180", options: &[] },
-        ConfigField { key: "api_port", label: "HTTP 端口", kind: ConfigFieldKind::Text, default: "7922", options: &[] },
-        ConfigField { key: "server_port", label: "ygopro 端口", kind: ConfigFieldKind::Text, default: "7911", options: &[] },
-    ]
-)};
-
 static ROUTER: LazyLock<ArcSwap<Router>> = LazyLock::new(|| ArcSwap::from_pointee(build_router_from_configuration()));
 
 #[after(srvpro::message::Init)]
@@ -73,10 +56,12 @@ fn on_init() {
     tokio::spawn(serve());
 }
 
-#[after(srvpro::message::ConfigurationChanged)]
+#[after(srvpro::message::AssembleConfiguration)]
 #[register_to(srvpro::SRVPRO_GLOBAL_HANDLERS as srvpro::GlobalHandler)]
-fn on_configuration_changed() {
-    ROUTER.store(std::sync::Arc::new(build_router_from_configuration()));
+fn on_configuration_changed(assemble_configuration: &srvpro::message::AssembleConfiguration) {
+    if assemble_configuration.contains(NAME) {
+        ROUTER.store(std::sync::Arc::new(build_router_from_configuration()));
+    }
 }
 
 async fn serve() {

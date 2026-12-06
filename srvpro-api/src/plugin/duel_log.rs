@@ -32,14 +32,10 @@ use srvpro::room::SrvproMessageHandler;
 
 use crate::auth;
 use crate::database::CONNECTION;
-use crate::portal::Page;
 
 /// Name for activitating this module in the plugin system.
 #[distributed_slice(srvpro::plugin::SRVPRO_DEFAULT_ENABLED_PLUGINS)]
 pub static NAME: &'static str = module_path!();
-
-#[distributed_slice(crate::portal::PORTAL_PAGES)]
-static _PAGE: Page = Page { plugin: module_path!(), route: "", export: "DuelLog", topbar: false };
 
 const PERMISSION: &str = "duel_log";
 const DEFAULT_LIMIT: i64 = 50;
@@ -101,7 +97,6 @@ fn write(connection: &Connection, report: &Report, configuration: &Configuration
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct ListQuery {
-    callback: String,
     #[serde(alias = "roomname")]
     name: String,
     #[serde(alias = "duelcount")]
@@ -126,11 +121,7 @@ async fn list(Query(query): Query<ListQuery>) -> Response {
     };
     let classic_logs = logs.iter().map(to_classic).collect::<Vec<SrvproDuelLogResponse>>();
     let body = serde_json::to_string_pretty(&classic_logs).unwrap_or_else(|_| "[]".to_owned());
-    if query.callback.is_empty() {
-        ([(CONTENT_TYPE, "application/json")], body).into_response()
-    } else {
-        ([(CONTENT_TYPE, "text/javascript")], format!("{}( {} );", query.callback, body)).into_response()
-    }
+    ([(CONTENT_TYPE, "application/json")], body).into_response()
 }
 
 #[derive(Serialize)]

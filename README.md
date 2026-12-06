@@ -43,7 +43,7 @@ Building needs a Rust toolchain (edition 2024), a C++14 compiler for ocgcore, an
 
 The embedded windbot additionally needs a .NET toolchain.
 
-The portal is an npm workspace: it emits `srvpro-portal/dist` (the shell) and `srvpro-api/dist` (the per-plugin page bundles), and both have to be served from the same directory, `portal` by default.
+The portal is an npm workspace: it emits `srvpro-portal/dist` (the shell) and `srvpro-portal-adapter/dist` (the per-plugin bundles). To serve them from a directory, `portal` by default, they have to end up in the same one:
 
 ```bash
 npm ci
@@ -51,17 +51,19 @@ npm run build
 
 mkdir -p portal
 cp -r srvpro-portal/dist/. portal/
-cp -r srvpro-api/dist/. portal/
+cp -r srvpro-portal-adapter/dist/. portal/
 cargo build --release -p srvpro-app
 ```
 
-`srvpro-app` enables `api`, `zip`, `card`, `forge` and `official` by default. Building it with `--no-default-features --features zip,card,forge,official` produces a headless server without the HTTP API and the portal.
+`srvpro-app` enables `api`, `portal`, `zip`, `card`, `forge` and `official` by default. Building it with `--no-default-features --features zip,card,forge,official` produces a headless server without the HTTP API and the portal.
 
-To ship a single binary instead, pack the merged directory first: the `embedded-portal` feature embeds the whole frontend into the executable at compile time.
+To ship a single binary instead, each crate embeds its own pack and the `embedded-portal` feature decides whether they are compiled in. Both packs are checked in, so they only have to be rebuilt after the frontend changes; files in the static directory still take precedence over the embedded ones.
 
 ```bash
 cargo install web-static-pack-packer --version 0.5.3 --locked
-web-static-pack-packer directory-single portal srvpro-portal.pack
+npm run build
+web-static-pack-packer directory-single srvpro-portal/dist srvpro-portal/srvpro-portal.pack
+web-static-pack-packer directory-single srvpro-portal-adapter/dist srvpro-portal-adapter/srvpro-portal-adapter.pack
 cargo build --release -p srvpro-app --features embedded-portal
 ```
 
@@ -131,10 +133,10 @@ Compatible with the original srvpro wherever possible, so the original dashboard
 | Crate | Role |
 | ----- | ---- |
 | `srvpro` | the core server: players, rooms, plugins, game modes and the protocol plumbing |
-| `srvpro-api` | the HTTP API: JWT authentication, the account database, the plugin and configuration endpoints, and hosting the portal |
+| `srvpro-api` | the HTTP API: JWT authentication, the account database, and the plugin and configuration endpoints |
 | `srvpro-app` | the binary; wires the API in and runs the server |
 | `srvpro-windbot` | the embedded windbot engine |
-| `srvpro-portal` | the portal itself — Preact, Ant Design and Vite |
+| `srvpro-portal` | the portal: the Preact, Ant Design and Vite frontend, and the crate that serves it |
 
 ## Secondary development
 

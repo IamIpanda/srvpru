@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import { IMPORT_MAP, is_host_module } from '@srvpro/portal-sdk/shared'
 
-const DIST_DIRECTORY = fileURLToPath(new URL('../srvpro-api/dist/', import.meta.url))
+const DIST_DIRECTORY = fileURLToPath(new URL('./dist/', import.meta.url))
 const MODULE_NAME = /^\/([^/]+\.js)$/
 
 /**
@@ -29,11 +29,11 @@ function import_map_plugin(): Plugin {
  * They are build output that Vite never watches, so their module graph entries have to
  * be dropped by hand whenever the file on disk moved on.
  */
-function page_modules_plugin(): Plugin {
+function bundle_modules_plugin(): Plugin {
   const modified = new Map<string, number>()
 
   return {
-    name: 'srvpro-page-modules',
+    name: 'srvpro-bundle-modules',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((request, _response, next) => {
@@ -63,7 +63,7 @@ function page_modules_plugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [import_map_plugin(), page_modules_plugin()],
+  plugins: [import_map_plugin(), bundle_modules_plugin()],
   resolve: {
     alias: {
       'react/jsx-runtime': 'preact/jsx-runtime',
@@ -80,8 +80,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:7922',
-      '/roomlist': { target: 'http://127.0.0.1:7922', ws: true },
+      '/api': { target: 'http://127.0.0.1:7922', ws: true },
     },
   },
 })

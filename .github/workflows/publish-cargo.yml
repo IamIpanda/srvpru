@@ -25,6 +25,18 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Install the NativeAOT toolchain
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Set up Node for the portal build
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the portal packs
+        run: |
+          npm ci
+          npm run build --workspace srvpro-portal
+          cargo install web-static-pack-packer --version "^0.5"
+          find srvpro-portal/dist/index.html srvpro-portal/dist/assets srvpro-portal/dist/vendor -type f | web-static-pack-packer files-stdin srvpro-portal/dist srvpro-portal/srvpro-portal.pack
+          shopt -s nullglob
+          printf '%s\n' srvpro-portal/dist/*.js srvpro-portal/dist/*.css | web-static-pack-packer files-stdin srvpro-portal/dist srvpro-portal/srvpro-portal-adapter.pack
       - name: Inject versions and publish unpublished crates
         run: bash .github/scripts/publish_cargo.sh Cargo.toml publish
         env:

@@ -3,6 +3,7 @@
 //! They come in two kinds: process-level events dispatched by the global handler chain, and
 //! room-level events handled by the room that owns them.
 
+use hashbrown::HashSet;
 use ygopro_derive::Message;
 
 use ygopro_data::message::ctos;
@@ -46,20 +47,60 @@ where
 /// Handled by the global handler chain ([`crate::SRVPRO_GLOBAL_HANDLERS`]).
 #[derive(Debug, Message)]
 #[message(srvpro, flag = 2)]
-pub struct LoadConfiguration;
+pub struct LoadSettings;
 
-/// The configuration was replaced; Plugin should reload their stored values.
-///
-/// Handled by the global handler chain ([`crate::SRVPRO_GLOBAL_HANDLERS`]).
+
 #[derive(Debug, Message)]
 #[message(srvpro, flag = 3)]
-pub struct ConfigurationChanged;
+pub struct DecidePluginList {
+    pub enable_plugins: hashbrown::HashSet<String>
+}
+
+impl<State, Res> ygopro_handler::FromRequest<Message, State, Res> for &mut DecidePluginList
+where
+    State: Send,
+    Res: Send,
+{
+    fn from_request(bundle: &mut ygopro_handler::Bundle<Message, State, Res>) -> Option<Self> {
+        if let Message::DecidePluginList(inner) = &mut bundle.request {
+            Some(unsafe { &mut *(inner as *mut DecidePluginList) })
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug, Message)]
+#[message(srvpro, flag = 4)]
+pub struct AssembleConfiguration {
+    pub plugin_names: HashSet<String>
+}
+
+impl Default for AssembleConfiguration {
+    fn default() -> Self {
+        Self { plugin_names: HashSet::new() }
+    }
+}
+
+impl From<&str> for AssembleConfiguration {
+    fn from(plugin_name: &str) -> Self {
+        let mut set = HashSet::new();
+        set.insert(plugin_name.to_string());
+        Self { plugin_names: set }
+    }
+}
+
+impl AssembleConfiguration {
+    pub fn contains(&self, value: &str) -> bool {
+        self.plugin_names.is_empty() || self.plugin_names.contains(value)
+    }
+}
 
 /// A plugin was enabled at runtime. Plugin should run its constructor.
 ///
 /// Handled by the global handler chain ([`crate::SRVPRO_GLOBAL_HANDLERS`]).
 #[derive(Debug, Message)]
-#[message(srvpro, flag = 4)]
+#[message(srvpro, flag = 5)]
 pub struct PluginEnabled {
     pub module_name: String,
 }
@@ -68,7 +109,7 @@ pub struct PluginEnabled {
 ///
 /// Handled by the global handler chain ([`crate::SRVPRO_GLOBAL_HANDLERS`]).
 #[derive(Debug, Message)]
-#[message(srvpro, flag = 5)]
+#[message(srvpro, flag = 6)]
 pub struct PluginDisabled {
     pub module_name: String,
 }
@@ -180,8 +221,8 @@ pub struct PlayerMove {
     pub room_name: String
 }
 
-/// A room is created. 
-/// 
+/// A room is created.
+///
 /// Room is an empty struct in srvpro. The real ygopro instance (provider) is not created yet.
 ///
 /// Handled by the room handler chain ([`crate::room::SRVPRO_HANDLERS`]).
@@ -244,10 +285,29 @@ pub struct ServerMessage {
 
 /// The ygopro instance (provider) terminated.
 ///
+/// This message can, and often be FASTER than [`stoc::DuelEnd`]. So its time order should not be relied on.
+/// It is only a notice that the provider is gone, and the room will be terminated.
+///
+/// Handled by the room handler chain ([`crate::room::SRVPRO_HANDLERS`]).
+#[derive(Debug, Message)]
+#[message(srvpro, flag = 253)]
+pub struct ProviderTerminate;
+
+/// Srvpro has gotten all messages the provider sends.
+///
+/// That happens when all of the provider's server-to-client streams have been exhausted, which
+/// is only meaningful after [`ProviderTerminate`].
+///
+/// This message exists only because when [`ProviderTerminate`] is received, the provider may still
+/// have some messages in the tokio loop, and may not be sent to the room queue yet. This message is
+/// emitted behind all of them, so the room can really terminate on it.
+///
 /// Handled by the room handler chain ([`crate::room::SRVPRO_HANDLERS`]).
 #[derive(Debug, Message)]
 #[message(srvpro, flag = 254)]
-pub struct ProviderTerminate;
+pub struct ProviderDrained;
+
+
 
 /// The process is asked to stop.
 ///
@@ -318,10 +378,11 @@ macro_rules! generate_enum {
 
 generate_enum!(
     Init = 1,
-    LoadConfiguration = 2,
-    ConfigurationChanged = 3,
-    PluginEnabled = 4,
-    PluginDisabled = 5,
+    LoadSettings = 2,
+    DecidePluginList = 3,
+    AssembleConfiguration = 4,
+    PluginEnabled = 5,
+    PluginDisabled = 6,
     ClientConnect = 11,
     ClientRefused = 14,
     PlayerJoin = 101,
@@ -334,6 +395,7 @@ generate_enum!(
     DirectCTOS = 201,
     DirectSTOC = 202,
     ServerMessage = 203,
-    ProviderTerminate = 254,
+    ProviderTerminate = 253,
+    ProviderDrained = 254,
     Terminate = 255
 );

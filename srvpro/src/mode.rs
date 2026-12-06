@@ -33,6 +33,7 @@ use ygopro_handler::Processor;
 
 use crate::message as srvpro;
 use crate::GlobalHandler;
+use crate::room::CORE_NAME;
 use crate::room::State;
 
 /// A handler that consumes a mode string, or one comma-separated part of it.
@@ -115,10 +116,12 @@ fn build_mode_processor() -> ModeProcessor {
     processor
 }
 
-#[after(srvpro::ConfigurationChanged)]
+#[after(srvpro::AssembleConfiguration)]
 #[register_to(crate::SRVPRO_GLOBAL_HANDLERS as GlobalHandler)]
-fn on_configuration_changed() {
-    MODE_PROCESSOR.store(std::sync::Arc::new(build_mode_processor()));
+fn on_configuration_changed(assemble_configuration: &srvpro::AssembleConfiguration) {
+    if assemble_configuration.contains(CORE_NAME) {
+        MODE_PROCESSOR.store(std::sync::Arc::new(build_mode_processor()));
+    }
 }
 
 /// Which duel provider a room creates.

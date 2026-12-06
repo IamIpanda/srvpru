@@ -2,6 +2,8 @@
 // check https://github.com/dtolnay/linkme/issues/31
 #[cfg(feature = "api")]
 extern crate srvpro_api;
+#[cfg(feature = "portal")]
+extern crate srvpro_portal;
 #[cfg(feature = "embedded-windbot")]
 extern crate srvpro_windbot;
 

@@ -55,6 +55,7 @@ use ygopro_handler::StopFlag;
 
 use crate::message as srvpro;
 use crate::plugin::base::stage::Stage;
+use crate::plugin::hide_name;
 use crate::plugin::random_match::RandomRoom;
 use crate::plugin::register_dependencies;
 use crate::plugin::virtual_password::OriginName;
@@ -175,10 +176,12 @@ fn welcome_messages(room: &Room, states: &Anymap, position: usize) -> Vec<stoc::
         stoc::Message::from(stoc::JoinGame { info: hostinfo }),
         stoc::Message::from(stoc::TypeChange { player: netplayer, host }),
     ];
+    let stage = Stage { stage: DuelStage::Dueling };
+    let hide_name_configuration = room.configuration.configurations.get::<hide_name::Configuration>().cloned().unwrap_or_default();
     for (_, player) in room.players.iter() {
-        let name = player.states.get::<String>().cloned().unwrap_or_default();
         let pos = player.states.get::<Netplayer>().copied().unwrap_or(Netplayer::Unknown);
-        messages.push(stoc::Message::from(stoc::HsPlayerEnter { name: name.into(), pos }));
+        let display_name = hide_name::may_masked_name(position, pos, &stage, hide_name_configuration.clone(), player);
+        messages.push(stoc::Message::from(stoc::HsPlayerEnter { name: display_name.into(), pos }));
     }
     messages
 }
@@ -217,7 +220,8 @@ fn before_client_leave(room: &mut Room, client_leave: &mut srvpro::ClientLeave, 
     let Some(player) = room.players.get(position) else { return };
     if !matches!(player.states.get::<Netplayer>(), Some(Netplayer::Player(_))) { return }
     let Some(name) = origin_name(player) else { return };
-    let display_name = player.states.get::<String>().cloned().unwrap_or_default();
+    let hide_name_configuration = room.configuration.configurations.get::<hide_name::Configuration>().cloned().unwrap_or_default();
+    let display_name = hide_name::may_masked_name(usize::MAX, Netplayer::Player(position as u8), stage, hide_name_configuration, player);
     let key = states.get::<RandomRoom>().is_some().then(|| client_key(player)).flatten();
     // Is this ClientLeave a real leave?
     if disconnected.slots.contains_key(&position) {
@@ -321,7 +325,6 @@ fn before_player_join(room: &mut Room, player_join: &mut srvpro::PlayerJoin, dis
         let old_player = &mut room.players[position];
         (old_player.client_to_server_sink_towards_provider.clone(), std::mem::replace(&mut old_player.states, Default::default()))
     };
-    let name = old_states.get::<String>().cloned().unwrap_or_default();
     player.client_to_server_sink_towards_provider = seat_sink;
     player.states = old_states;
     room.players[position] = player;
@@ -348,6 +351,8 @@ fn before_player_join(room: &mut Room, player_join: &mut srvpro::PlayerJoin, dis
             room.players[position].client_to_server_sink_towards_provider.unbounded_send(Complex::from_message(ctos::RequestField.into())).ok();
         }
     }
+    let hide_name_configuration = room.configuration.configurations.get::<hide_name::Configuration>().cloned().unwrap_or_default();
+    let name = hide_name::may_masked_name(usize::MAX, Netplayer::Player(position as u8), stage, hide_name_configuration, &room.players[position]);
     room.broadcast_message(Color::Babyblue, &format!("{} 已重连。", name));
     stop.0 = true;
 }

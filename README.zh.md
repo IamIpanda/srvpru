@@ -45,7 +45,7 @@ ygopru引擎在工作目录读取数据：
 
 内嵌的windbot额外需要.Net工具链。
 
-后台是一个 npm workspace，它会产出 `srvpro-portal/dist`（站点本体）与 `srvpro-api/dist`（各插件页面的包），两者必须由同一个目录提供，默认是 `portal`。
+后台是一个 npm workspace，它会产出 `srvpro-portal/dist`（站点本体）与 `srvpro-portal-adapter/dist`（各插件页面的包）。要在目录里托管（默认 `portal`），两者必须落到同一个目录：
 
 ```bash
 npm ci
@@ -53,17 +53,19 @@ npm run build
 
 mkdir -p portal
 cp -r srvpro-portal/dist/. portal/
-cp -r srvpro-api/dist/. portal/
+cp -r srvpro-portal-adapter/dist/. portal/
 cargo build --release -p srvpro-app
 ```
 
-`srvpro-app` 默认开启 `api`、`zip`、`card`、`forge`、`official` 五个 feature。用 `--no-default-features --features zip,card,forge,official` 编译可以得到一个不带 HTTP API 与后台的纯服务端。
+`srvpro-app` 默认开启 `api`、`portal`、`zip`、`card`、`forge`、`official` 六个 feature。用 `--no-default-features --features zip,card,forge,official` 编译可以得到一个不带 HTTP API 与后台的纯服务端。
 
-想只发一个二进制的话，先把合并后的目录打包：`embedded-portal` 特性会在编译期把整个前端嵌入可执行文件。
+想只发一个二进制的话，每个 crate 各自内嵌自己那份 pack，由 `embedded-portal` 特性决定是否编进可执行文件。两份 pack 都在版本库里，只有前端改动后才需要重新生成；静态目录里的文件依旧优先于内嵌内容。
 
 ```bash
 cargo install web-static-pack-packer --version 0.5.3 --locked
-web-static-pack-packer directory-single portal srvpro-portal.pack
+npm run build
+web-static-pack-packer directory-single srvpro-portal/dist srvpro-portal/srvpro-portal.pack
+web-static-pack-packer directory-single srvpro-portal-adapter/dist srvpro-portal-adapter/srvpro-portal-adapter.pack
 cargo build --release -p srvpro-app --features embedded-portal
 ```
 
@@ -134,10 +136,10 @@ no initial password is configured, created the account admin in srvpro.db with t
 | crate | 职责 |
 | ----- | ---- |
 | `srvpro` | 服务端核心：玩家、房间、插件、游戏模式以及协议管线 |
-| `srvpro-api` | HTTP API：JWT 鉴权、账号库、插件与配置接口，以及托管后台 |
+| `srvpro-api` | HTTP API：JWT 鉴权、账号库、插件与配置接口 |
 | `srvpro-app` | 可执行文件，接上 API 并跑起服务器 |
 | `srvpro-windbot` | 内嵌的Windbot引擎 |
-| `srvpro-portal` | 站点本体，Preact + Ant Design + Vite |
+| `srvpro-portal` | 站点本体（Preact + Ant Design + Vite），以及托管它的 crate |
 
 ## 二次开发
 `srvpro` 可以作为上游库被下游插件库集成，引用和重新打包，方便地添加自己想要的功能。

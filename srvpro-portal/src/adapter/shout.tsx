@@ -18,7 +18,7 @@ export function Shout() {
   const submit = async () => {
     set_pending(true)
     try {
-      const response = await srvpro_fetch(`/api/shout?shout=${encodeURIComponent(draft)}`)
+      const response = await srvpro_fetch(`/api/shout?shout=${encodeURIComponent(draft)}`, { method: 'POST' })
       if (!response.ok) throw new Error(`广播失败：${response.status}`)
       message.success(`${TITLE}成功`)
       close()

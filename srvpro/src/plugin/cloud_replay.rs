@@ -49,7 +49,7 @@ pub trait CloudReplay: Send + Sync {
 pub static CLOUD_REPLAY_PROVIDERS: [(&'static str, fn() -> Box<dyn CloudReplay>)];
 
 static CLOUD_REPLAY_PROVIDER: LazyLock<ArcSwap<Option<Box<dyn CloudReplay>>>> = LazyLock::new(|| {
-    let provider = crate::configuration::get_configuration::<Configuration>().map(|configuration| configuration.provider);
+    let provider: Option<String> = crate::configuration::get_configuration::<Configuration>().map(|configuration| configuration.provider);
     ArcSwap::from_pointee(CLOUD_REPLAY_PROVIDERS.iter().find(|(name, _)| provider.as_deref() == Some(*name)).map(|(_, make)| make()))
 });
 
@@ -62,11 +62,13 @@ pub struct Configuration {
     pub provider: String,
 }
 
-#[after(srvpro::ConfigurationChanged)]
+#[after(srvpro::AssembleConfiguration)]
 #[register_to(crate::SRVPRO_GLOBAL_HANDLERS as crate::GlobalHandler)]
-fn on_configuration_changed() {
-    let provider = crate::configuration::get_configuration::<Configuration>().map(|configuration| configuration.provider);
-    CLOUD_REPLAY_PROVIDER.store(Arc::new(CLOUD_REPLAY_PROVIDERS.iter().find(|(name, _)| provider.as_deref() == Some(*name)).map(|(_, make)| make())));
+fn on_configuration_changed(assemble_configuration: &srvpro::AssembleConfiguration) {
+    if assemble_configuration.contains(NAME) {
+        let provider = crate::configuration::get_configuration::<Configuration>().map(|configuration| configuration.provider);
+        CLOUD_REPLAY_PROVIDER.store(Arc::new(CLOUD_REPLAY_PROVIDERS.iter().find(|(name, _)| provider.as_deref() == Some(*name)).map(|(_, make)| make())));
+    }
 }
 
 #[handler(Normal)]

@@ -5,6 +5,7 @@
 //! sent through the room's channel, so handlers never mutate the room concurrently.
 
 use std::mem::ManuallyDrop;
+use std::sync::Arc;
 use std::sync::LazyLock;
 
 use arc_swap::ArcSwap;
@@ -90,11 +91,13 @@ fn build_ctos_preprocessor(enabled_plugins: &hashbrown::HashSet<String>) -> Clie
     Processor::new_with_groups(&CTOS_PREHANDLERS, enabled_plugins, |h| { h.module_name }, |k| { *k == 0 })
 }
 
-#[after(srvpro::ConfigurationChanged)]
+#[after(srvpro::AssembleConfiguration)]
 #[register_to(crate::SRVPRO_GLOBAL_HANDLERS as GlobalHandler)]
-fn on_configuration_changed() {
-    let configuration = crate::configuration::get();
-    CTOS_PREPROCESSOR.store(std::sync::Arc::new(build_ctos_preprocessor(&configuration.enable_plugins)));
+fn on_configuration_changed(assemble_configuration: &srvpro::AssembleConfiguration) {
+    if assemble_configuration.contains(CORE_NAME) {
+        let configuration = crate::configuration::get();
+        CTOS_PREPROCESSOR.store(std::sync::Arc::new(build_ctos_preprocessor(&configuration.enable_plugins)));
+    }
 }
 
 /// Save connections in Room.
@@ -218,11 +221,30 @@ impl ContainsMapMut for Player {
     }
 }
 
+/// RAII for stoc streams.
+///
+/// Every task that forwards provider output into the room queue holds one, and the room holds one
+/// until [`crate::message::ProviderTerminate`] is handled. The last drop therefore happens only
+/// after all the forwarded messages have entered the room queue, and it is that drop which emits
+/// [`crate::message::ProviderDrained`].
+///
+/// A holder must not drop it before the last message it forwards has been sent.
+///
+/// See also: [`crate::message::ProviderDrained`], [`crate::message::ProviderTerminate`].
+pub struct ProviderOutputSentinel(pub mpsc::UnboundedSender<Request>);
+
+impl Drop for ProviderOutputSentinel {
+    fn drop(&mut self) {
+        self.0.unbounded_send(Request::Ex(srvpro::ProviderDrained.into(), 0)).ok();
+    }
+}
+
 /// The state of one room: its players, its provider and its configuration.
 pub struct Room {
     pub name: String,
     pub players: Slab<Player>,
     pub provider: Option<Provider>,
+    pub stoc_streams_guard: Option<Arc<ProviderOutputSentinel>>,
     pub configuration: crate::configuration::Configuration,
     pub request_sender: mpsc::UnboundedSender<Request>,
     pub request_receiver: Option<mpsc::UnboundedReceiver<Request>>
@@ -289,6 +311,7 @@ impl Room {
         Self {
             name,
             provider: None,
+            stoc_streams_guard: None,
             players: Slab::new(),
             configuration: Configuration::empty(),
             request_sender,

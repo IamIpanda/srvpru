@@ -2,8 +2,8 @@
 
 Every setting is an `SRVPRO_*` environment variable. The same name without the prefix, lowercased, is the key
 of the entry in a configuration file or in the `config` table of the database: `SRVPRO_TIP_INTERVAL` is
-`tip_interval`. A plugin owns the entries whose key is prefixed with its name, so `srvpro::plugin::tip` owns
-`tip_*` and `srvpro_api::roomlist` owns `http_*`.
+`tip_interval`. A plugin owns the entries whose key starts with its own prefix: `srvpro::plugin::tip` owns `tip_*`,
+`srvpro_api::roomlist` owns `http_*`, and `srvpro_portal::plugin::portal` owns `portal_*`.
 
 Variables suit scalar values. Structured or multi-line ones are easier to write in a file, where the file name
 is the key prefix and the indentation is free: `groups` in `bad_words.yaml`, `tips` in `tip.yaml`, `message` in
@@ -30,7 +30,7 @@ The entries are merged, in increasing priority, from:
 | `SRVPRO_SERVER_PORT` | `7911` | The port the ygopro protocol listens on |
 | `SRVPRO_API_PORT` | `7922` | The port the HTTP API and the portal listen on |
 | `SRVPRO_API_DATABASE` | `srvpro.db` | The SQLite account database |
-| `SRVPRO_API_STATIC_DIR` | `portal` | The directory the portal is served from |
+| `SRVPRO_PORTAL_STATIC_DIR` | `portal` | The directory the portal is served from |
 | `SRVPRO_API_NAME` | `Srvpru Server` | The server name shown in the portal |
 | `SRVPRO_AUTH_TOKEN_TTL_DAYS` | `180` | How long a login token stays valid |
 | `SRVPRO_BOOTSTRAP_USERNAME` | `admin` | The account created on the first start |

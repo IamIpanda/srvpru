@@ -81,7 +81,7 @@ unsafe extern "C" {
 ///
 /// Fails while any bot is running.
 pub fn load_cards<'a>(cards: impl IntoIterator<Item = &'a Card>) -> Result<(), WindBotError> {
-    let records: Vec<CardRecord> = cards.into_iter().map(CardRecord::from).collect();
+    let records: Vec<CardRecord> = cards.into_iter().filter(|card| card.code != 0).map(CardRecord::from).collect();
     let json: Vec<u8> = serde_json::to_vec(&records).map_err(|error: serde_json::Error| WindBotError(error.to_string()))?;
     check_status(unsafe { windbot_load_cards(json.as_ptr(), json.len()) })
 }

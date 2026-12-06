@@ -3,7 +3,6 @@ target/
 **/*.rs.bk
 node_modules/
 srvpro-portal/dist/
-srvpro-api/dist/
 portal/
 srvpro-portal-backup/
 srvpro-windbot/windbot/obj/
@@ -15,7 +14,6 @@ srvpro-windbot/windbot/.github/
 *.db-journal
 *.db-wal
 *.db-shm
-*.pack
 .history/
 .vscode/
 cards.cdb

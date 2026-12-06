@@ -20,7 +20,7 @@ export function Stop() {
   const { message } = AntdApp.useApp()
 
   const refresh = async () => {
-    const response = await srvpro_fetch('/api/getstop')
+    const response = await srvpro_fetch('/api/stop')
     if (!response.ok) return
     set_stopped((await response.json() as StopState).stopped)
   }
@@ -32,7 +32,7 @@ export function Stop() {
   const open_server = async () => {
     set_opening(true)
     try {
-      const response = await srvpro_fetch('/api/stop?stop=false')
+      const response = await srvpro_fetch('/api/stop?stop=false', { method: 'PUT' })
       if (!response.ok) throw new Error(`开服失败：${response.status}`)
       message.success('开服成功')
       await refresh()
@@ -46,7 +46,7 @@ export function Stop() {
   const stop_server = async () => {
     set_pending(true)
     try {
-      const response = await srvpro_fetch(`/api/stop?stop=${encodeURIComponent(draft)}`)
+      const response = await srvpro_fetch(`/api/stop?stop=${encodeURIComponent(draft)}`, { method: 'PUT' })
       if (!response.ok) throw new Error(`停服失败：${response.status}`)
       message.success(`${TITLE}成功`)
       close()

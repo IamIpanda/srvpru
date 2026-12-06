@@ -31,8 +31,6 @@ use ygopro_derive::register_to;
 
 use crate::auth;
 use crate::auth::Identity;
-use crate::portal::Icon;
-use crate::portal::Page;
 use srvpro::configuration;
 use srvpro::message as srvpro_message;
 use srvpro::mode::Tag;
@@ -47,12 +45,6 @@ use srvpro::room::*;
 #[distributed_slice(srvpro::plugin::SRVPRO_DEFAULT_ENABLED_PLUGINS)]
 pub static NAME: &'static str = module_path!();
 
-#[distributed_slice(crate::portal::PORTAL_PAGES)]
-static PAGE: Page = Page { plugin: module_path!(), route: "", export: "Room", topbar: false };
-
-#[distributed_slice(crate::portal::PORTAL_ICONS)]
-static REFRESH_ICON: Icon = Icon { plugin: module_path!(), order: 0, export: "Refresh" };
-
 register_dependencies!(
     srvpro::plugin::base::name::NAME,
     srvpro::plugin::base::position::NAME,
@@ -62,7 +54,7 @@ register_dependencies!(
     srvpro::plugin::base::start_time::NAME
 );
 
-const PERMISSION: &str = "get_rooms";
+pub(crate) const PERMISSION: &str = "get_rooms";
 
 #[derive(Clone, Configuration)]
 #[config(sync, prefix = "http", register_to = "srvpro::plugin::CONFIGURATIONS")]
@@ -120,7 +112,7 @@ struct StatusSnapshot {
 }
 
 #[derive(Serialize)]
-struct RoomSummaries {
+pub(crate) struct RoomSummaries {
     rooms: Vec<RoomSummary>,
 }
 
@@ -231,7 +223,7 @@ impl Filter {
 }
 
 #[derive(Deserialize)]
-struct RoomlistQuery {
+pub(crate) struct RoomlistQuery {
     #[serde(default)]
     filter: Filter,
 }
@@ -260,17 +252,17 @@ fn filtered(rooms: Vec<RoomSnapshot>, filter: Filter) -> Vec<RoomSnapshot> {
 #[api]
 fn build_roomlist_router() -> Router {
     auth::optional(PERMISSION, Router::new()
-        .route("/api/getrooms", get(get_rooms))
-        .route("/roomlist/ws", get(room_list_ws)))
+        .route("/api/rooms", get(get_rooms))
+        .route("/api/rooms/subscribe", get(room_list_ws)))
 }
 
-async fn get_rooms(identity: Option<Extension<Identity>>) -> Result<Json<RoomSummaries>, StatusCode> {
+pub(crate) async fn get_rooms(identity: Option<Extension<Identity>>) -> Result<Json<RoomSummaries>, StatusCode> {
     let view = view(identity.as_deref());
     if !view.authenticated && !public_roomlist() { return Err(StatusCode::FORBIDDEN) }
     Ok(Json(RoomSummaries { rooms: collect().await.iter().map(|room| room.summarize(view)).collect() }))
 }
 
-async fn room_list_ws(upgrade: WebSocketUpgrade, Query(query): Query<RoomlistQuery>, identity: Option<Extension<Identity>>) -> Result<Response, StatusCode> {
+pub(crate) async fn room_list_ws(upgrade: WebSocketUpgrade, Query(query): Query<RoomlistQuery>, identity: Option<Extension<Identity>>) -> Result<Response, StatusCode> {
     let view = view(identity.as_deref());
     if !view.authenticated && !public_roomlist() { return Err(StatusCode::FORBIDDEN) }
     Ok(upgrade.on_upgrade(move |socket| serve(socket, query.filter, view)))

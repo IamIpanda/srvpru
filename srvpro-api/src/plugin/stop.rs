@@ -9,17 +9,9 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::auth;
-use crate::portal::Icon;
 
 const PERMISSION: &str = "stop";
 const MESSAGE_KEY: &str = "stop_message";
-
-#[distributed_slice(crate::portal::PORTAL_GLOBAL_ICONS)]
-static ICON: Icon = Icon { 
-    plugin: srvpro::plugin::stop::NAME, 
-    order: 3, 
-    export: "Stop" 
-};
 
 #[derive(Deserialize)]
 struct StopQuery {
@@ -40,8 +32,7 @@ struct StopState {
 #[api(global)]
 fn build_stop_router() -> Router {
     auth::required(PERMISSION, Router::new()
-        .route("/api/stop", get(stop))
-        .route("/api/getstop", get(get_stop)))
+        .route("/api/stop", get(get_stop).put(stop)))
 }
 
 async fn get_stop() -> Json<StopState> {
@@ -57,10 +48,10 @@ async fn stop(Query(query): Query<StopQuery>) -> Result<Json<StopResult>, Status
 pub(crate) async fn set(value: &str) {
     if value == "false" {
         srvpro::configuration::disable(srvpro::plugin::stop::NAME).await;
-        crate::config::set_plugin_enabled(srvpro::plugin::stop::NAME, false);
+        crate::config::save_plugin_enabled(srvpro::plugin::stop::NAME, false);
     } else {
         srvpro::configuration::enable_with_configuration(srvpro::plugin::stop::NAME, srvpro::plugin::stop::Configuration { message: value.to_string() }).await;
         if let Err(error) = crate::config::set(MESSAGE_KEY, value) { log::error!("cannot write config table: {error}"); }
-        crate::config::set_plugin_enabled(srvpro::plugin::stop::NAME, true);
+        crate::config::save_plugin_enabled(srvpro::plugin::stop::NAME, true);
     }
 }

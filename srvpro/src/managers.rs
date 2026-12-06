@@ -113,12 +113,17 @@ pub mod config_manager {
 
     static CONFIG_MANAGER: LazyLock<ArcSwap<ConfigManager>> = LazyLock::new(|| ArcSwap::from_pointee(ConfigManager::empty()));
 
-    #[handler(crate::message::Init, priority = 10)]
+    #[handler(crate::message::LoadSettings)]
     #[register_to(crate::SRVPRO_GLOBAL_HANDLERS as crate::GlobalHandler)]
-    fn on_init(init: &mut crate::message::Init) {
+    fn on_load_config_sources() {
         CONFIG_MANAGER.store(Arc::new(ConfigManager::new()));
+    }
+
+    #[handler(crate::message::DecidePluginList, priority = 12)]
+    #[register_to(crate::SRVPRO_GLOBAL_HANDLERS as crate::GlobalHandler)]
+    fn on_decide_plugin_list(decide_plugin_list: &mut crate::message::DecidePluginList) {
         let config_manager = CONFIG_MANAGER.load();
-        crate::configuration::apply_plugin_lists(init, config_manager.get(crate::configuration::ENABLE_PLUGINS_KEY), config_manager.get(crate::configuration::DISABLE_PLUGINS_KEY));
+        crate::configuration::calculate_plugin_lists(&mut decide_plugin_list.enable_plugins, config_manager.get(crate::configuration::ENABLE_PLUGINS_KEY), config_manager.get(crate::configuration::DISABLE_PLUGINS_KEY));
     }
 
     pub fn load() -> arc_swap::Guard<Arc<ConfigManager>> {

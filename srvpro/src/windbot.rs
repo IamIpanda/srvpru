@@ -50,11 +50,13 @@ static BOT_PROVIDER: LazyLock<ArcSwap<Option<Box<dyn BotProvider>>>> = LazyLock:
     ArcSwap::from_pointee(BOT_PROVIDERS.iter().find(|(name, _)| provider.as_deref() == Some(*name)).map(|(_, make)| make()))
 });
 
-#[after(srvpro::ConfigurationChanged)]
+#[after(srvpro::AssembleConfiguration)]
 #[register_to(crate::SRVPRO_GLOBAL_HANDLERS as GlobalHandler)]
-fn on_configuration_changed() {
-    let provider = crate::configuration::get_configuration::<Configuration>().map(|configuration| configuration.provider);
-    BOT_PROVIDER.store(Arc::new(BOT_PROVIDERS.iter().find(|(name, _)| provider.as_deref() == Some(*name)).map(|(_, make)| make())));
+fn on_configuration_changed(assemble_configuration: &srvpro::AssembleConfiguration) {
+    if assemble_configuration.contains(NAME) {
+        let provider = crate::configuration::get_configuration::<Configuration>().map(|configuration| configuration.provider);
+        BOT_PROVIDER.store(Arc::new(BOT_PROVIDERS.iter().find(|(name, _)| provider.as_deref() == Some(*name)).map(|(_, make)| make())));
+    }
 }
 
 fn bots() -> BotList {

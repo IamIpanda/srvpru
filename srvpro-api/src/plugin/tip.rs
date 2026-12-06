@@ -9,24 +9,12 @@ use serde::Serialize;
 
 use crate::auth;
 use crate::config;
-use crate::portal::ConfigTab;
-use crate::portal::ConfigTabContent;
-use srvpro::configuration;
 use srvpro::managers::config_manager;
 
 const PERMISSION: &str = "change_settings";
 const FILE_NAME: &str = "tip";
 const FIELD: &str = "tips";
 const KEY: &str = "tip_tips";
-
-#[distributed_slice(crate::portal::PORTAL_CONFIG_TABS)]
-pub static CONFIG: ConfigTab = ConfigTab {
-    plugin: srvpro::plugin::tip::NAME,
-    title: "小贴士",
-    order: 21,
-    toggle: true,
-    content: ConfigTabContent::Component { export: "Tip" },
-};
 
 #[derive(Deserialize)]
 struct TipRequest {
@@ -40,7 +28,7 @@ struct TipResult {
 
 #[api(srvpro::plugin::tip::NAME)]
 fn build_tip_router() -> Router {
-    auth::required(PERMISSION, Router::new().route("/api/tip", post(change_tips)))
+    auth::required(PERMISSION, Router::new().route("/api/tips", post(change_tips)))
 }
 
 async fn change_tips(Json(request): Json<TipRequest>) -> Result<Json<TipResult>, StatusCode> {
@@ -49,7 +37,7 @@ async fn change_tips(Json(request): Json<TipRequest>) -> Result<Json<TipResult>,
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
     config_manager::update(vec![(KEY.to_string(), serde_json::to_string(&request.tips).unwrap_or_else(|_| "[]".to_string()))]);
-    configuration::rebuild_and_notify(&[srvpro::plugin::tip::NAME]).await;
+    srvpro::process(srvpro::message::AssembleConfiguration::from(srvpro::plugin::tip::NAME).into()).await;
     Ok(Json(TipResult { message: "tip ok".to_string() }))
 }
 

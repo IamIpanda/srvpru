@@ -4,7 +4,7 @@ import { is_host_module } from './shared.ts'
 
 /**
  * Deep imports such as `antd/es/button` cannot be mapped by the import map,
- * so they have to fail the build instead of producing a page that white
+ * so they have to fail the build instead of producing a bundle that white
  * screens at runtime.
  */
 function host_modules_plugin(): Plugin {
@@ -20,13 +20,13 @@ function host_modules_plugin(): Plugin {
   }
 }
 
-export type PageConfig = {
+export type PluginConfig = {
   entry: string
   fileName: string
   outDir: string
 }
 
-export function define_page_config(configuration: PageConfig): UserConfig {
+export function define_plugin_config(configuration: PluginConfig): UserConfig {
   return defineConfig({
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
     plugins: [host_modules_plugin()],

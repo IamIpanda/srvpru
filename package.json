@@ -1,6 +1,6 @@
 {
   "private": true,
-  "workspaces": ["srvpro-portal-sdk", "srvpro-portal", "srvpro-api"],
+  "workspaces": ["srvpro-portal-sdk", "srvpro-portal"],
   "scripts": {
     "build": "npm run build --workspaces --if-present"
   }

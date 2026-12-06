@@ -1,10 +1,10 @@
-use crate::portal::ConfigField;
-use crate::portal::ConfigFieldKind;
-use crate::portal::ConfigTab;
-use crate::portal::ConfigTabContent;
+use crate::plugin::portal::ConfigField;
+use crate::plugin::portal::ConfigFieldKind;
+use crate::plugin::portal::ConfigTab;
+use crate::plugin::portal::ConfigTabContent;
 
-#[distributed_slice(crate::portal::PORTAL_CONFIG_TABS)]
-pub static CONFIG: ConfigTab = ConfigTab {
+#[distributed_slice(crate::plugin::portal::PORTAL_CONFIG_TABS)]
+static CONFIG: ConfigTab = ConfigTab {
     plugin: srvpro::plugin::report::NAME,
     title: "对局上报",
     order: 50,

@@ -7,21 +7,16 @@ WORKDIR /portal
 COPY package.json package-lock.json ./
 COPY srvpro-portal-sdk/package.json ./srvpro-portal-sdk/
 COPY srvpro-portal/package.json ./srvpro-portal/
-COPY srvpro-api/package.json ./srvpro-api/
 RUN if [ "$WITH_API" = "true" ]; then \
       if [ -n "$PROXY" ]; then npm config set proxy "$PROXY" && npm config set https-proxy "$PROXY"; fi \
       && npm ci; \
     fi
 COPY srvpro-portal-sdk ./srvpro-portal-sdk
 COPY srvpro-portal ./srvpro-portal
-COPY srvpro-api/package.json srvpro-api/build.mjs srvpro-api/tsconfig.json ./srvpro-api/
-COPY srvpro-api/src ./srvpro-api/src
 RUN if [ "$WITH_API" = "true" ]; then \
       npm run build --workspace srvpro-portal \
-      && npm run build --workspace srvpro-pages \
       && mkdir -p out \
-      && cp -r srvpro-portal/dist/. out/ \
-      && cp -r srvpro-api/dist/. out/; \
+      && cp -r srvpro-portal/dist/. out/; \
     else \
       mkdir -p out; \
     fi
@@ -58,12 +53,13 @@ WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY srvpro ./srvpro
 COPY srvpro-api ./srvpro-api
+COPY srvpro-portal ./srvpro-portal
 COPY srvpro-app ./srvpro-app
 COPY srvpro-windbot ./srvpro-windbot
 COPY --from=windbot /out /windbot-native
 
 RUN FEATURES=zip,card,forge,official \
-    && if [ "$WITH_API" = "true" ]; then FEATURES="$FEATURES,api"; fi \
+    && if [ "$WITH_API" = "true" ]; then FEATURES="$FEATURES,api,portal,adapter"; fi \
     && if [ "$WITH_WINDBOT" = "true" ]; then FEATURES="$FEATURES,embedded-windbot"; fi \
     && if [ "$WITH_WINDBOT" = "true" ]; then export WINDBOT_NATIVE_DIR=/windbot-native; fi \
     && cargo build --release --target x86_64-unknown-linux-musl -p srvpro-app --no-default-features --features "$FEATURES"

@@ -4,7 +4,7 @@ use axum::Json;
 use axum::Router;
 use axum::extract::Query;
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::post;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -28,8 +28,7 @@ struct DeathResult {
 #[api(srvpro::plugin::death::NAME)]
 fn build_death_router() -> Router {
     auth::required(PERMISSION, Router::new()
-        .route("/api/death", get(start_death))
-        .route("/api/deathcancel", get(cancel_death)))
+        .route("/api/death", post(start_death).delete(cancel_death)))
 }
 
 async fn start_death(Query(query): Query<DeathQuery>) -> Result<Json<DeathResult>, StatusCode> {

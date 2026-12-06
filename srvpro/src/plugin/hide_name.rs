@@ -13,6 +13,7 @@ use ygopro_derive::register_to;
 
 use crate::plugin::base::stage::Stage;
 use crate::plugin::register_dependencies;
+use crate::room::Player;
 use crate::room::Room;
 use crate::room::STOC_HANDLERS;
 use crate::room::ServerToClientHandler;
@@ -24,7 +25,7 @@ register_dependencies!(
     crate::plugin::base::stage::NAME
 );
 
-#[derive(Clone, Configuration)]
+#[derive(Clone, Default, Configuration)]
 #[config(sync)]
 pub struct Configuration {
     /// Whether and how other players' names are hidden during the duel start stage.
@@ -56,10 +57,10 @@ impl FromStr for HideNameMode {
 }
 
 impl Configuration {
-    fn should_mask(&self, index: usize, player_enter: &stoc::HsPlayerEnter, stage: &Stage) -> bool {
+    fn should_mask(&self, index: usize, pos: Netplayer, stage: &Stage) -> bool {
         if self.mode == HideNameMode::Disabled { return false }
         if stage.stage != DuelStage::Begin { return false }
-        let pos = u8::from(player_enter.pos);
+        let pos = u8::from(pos);
         if pos >= 4 { return false }
         if pos as usize == index { return false }
         true
@@ -67,7 +68,7 @@ impl Configuration {
 }
 
 #[derive(Attachment)]
-struct HideNameState {
+pub struct HideNameState {
     names: HashMap<u8, String>,
     revealed: bool,
 }
@@ -78,12 +79,15 @@ fn on_hs_player_enter(index: usize, player_enter: &stoc::HsPlayerEnter, stage: &
     if let Netplayer::Player(pos) = player_enter.pos {
         state.names.insert(pos, player_enter.name.to_string());
     }
-    if configuration.should_mask(index, player_enter, stage) {
-        let masked = format!("Player {}", u8::from(player_enter.pos) + 1);
-        Some(stoc::HsPlayerEnter { name: masked.into(), pos: player_enter.pos })
-    } else {
-        None
-    }
+    masked_name(index, player_enter.pos, stage, configuration).map(|name| stoc::HsPlayerEnter { name: name.into(), pos: player_enter.pos })
+}
+
+pub fn masked_name(index: usize, pos: Netplayer, stage: &Stage, configuration: Configuration) -> Option<String> {
+    configuration.should_mask(index, pos, stage).then(|| format!("Player {}", u8::from(pos) + 1))
+}
+
+pub fn may_masked_name(index: usize, pos: Netplayer, stage: &Stage, configuration: Configuration, player: &Player) -> String {
+    masked_name(index, pos, stage, configuration).unwrap_or_else(|| player.states.get::<String>().cloned().unwrap_or_default())
 }
 
 #[handler(stoc::DuelStart)]

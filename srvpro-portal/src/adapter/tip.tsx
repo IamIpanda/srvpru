@@ -47,7 +47,7 @@ export function Tip({ enabled }: { enabled?: boolean }) {
     try {
       await post('/api/config', { key: INTERVAL_KEY, value: interval })
       await post('/api/config', { key: PREFIX_KEY, value: prefix })
-      await post('/api/tip', { tips: tips.split('\n').map((tip) => tip.trim()).filter((tip) => tip !== '') })
+      await post('/api/tips', { tips: tips.split('\n').map((tip) => tip.trim()).filter((tip) => tip !== '') })
       message.success('保存成功')
     } catch (failure) {
       message.error(failure instanceof Error ? failure.message : '保存失败')

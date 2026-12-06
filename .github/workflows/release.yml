@@ -9,35 +9,37 @@ permissions:
 
 jobs:
   portal:
+    name: Portal packs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          node-version: "22"
 
-      - name: Build portal
+      - name: Build the portal packs
+        shell: bash
         run: |
           npm ci
-          npm run build
-          mkdir -p portal
-          cp -r srvpro-portal/dist/. portal/
-          cp -r srvpro-api/dist/. portal/
+          npm run build --workspace srvpro-portal
+          cargo install web-static-pack-packer --version "^0.5"
+          find srvpro-portal/dist/index.html srvpro-portal/dist/assets srvpro-portal/dist/vendor -type f | web-static-pack-packer files-stdin srvpro-portal/dist srvpro-portal/srvpro-portal.pack
+          shopt -s nullglob
+          printf '%s\n' srvpro-portal/dist/*.js srvpro-portal/dist/*.css | web-static-pack-packer files-stdin srvpro-portal/dist srvpro-portal/srvpro-portal-adapter.pack
 
-      - name: Pack portal
-        run: |
-          cargo install web-static-pack-packer --version 0.5.3 --locked
-          web-static-pack-packer directory-single portal srvpro-portal.pack
-
-      - name: Upload portal
+      - name: Upload the portal packs
         uses: actions/upload-artifact@v4
         with:
-          name: srvpro-portal
-          path: srvpro-portal.pack
+          name: portal-packs
+          path: |
+            srvpro-portal/srvpro-portal.pack
+            srvpro-portal/srvpro-portal-adapter.pack
           if-no-files-found: error
 
   build:
@@ -103,12 +105,12 @@ jobs:
           VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "srvpro-app") | .version')
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-      - name: Download portal
+      - name: Download the portal packs
         if: matrix.flavor == 'api'
         uses: actions/download-artifact@v4
         with:
-          name: srvpro-portal
-          path: .
+          name: portal-packs
+          path: srvpro-portal
 
       - name: Build release binary
         shell: bash
@@ -119,7 +121,7 @@ jobs:
           if [ "${{ matrix.flavor }}" = "headless" ]; then
             cargo build --release -p srvpro-app --no-default-features --features zip,card,forge,official,embedded-windbot
           else
-            cargo build --release -p srvpro-app --features embedded-portal,embedded-windbot
+            cargo build --release -p srvpro-app --features embedded-portal,embedded-adapter,embedded-windbot
           fi
 
       - name: Compress binaries with UPX

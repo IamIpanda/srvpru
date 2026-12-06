@@ -25,6 +25,7 @@ use message as srvpro;
 
 /// The handler chain processing [`message::Message`] at the process level.
 pub type GlobalHandler = TowerHandler<srvpro::Message, (), Response<srvpro::Message>>;
+type Handler = GlobalHandler;
 
 /// Handlers of the process-wide event loop, collected at link time.
 #[distributed_slice]
@@ -46,8 +47,29 @@ pub async fn init() -> bool {
     !matches!(bundle.response, Response::Terminate)
 }
 
+
+#[handler(srvpro::Init, priority = 10)]
+#[register_to(SRVPRO_GLOBAL_HANDLERS)]
+async fn on_init_load_config_source(init: &mut srvpro::Init) -> bool {
+    process(srvpro::LoadSettings.into()).await;
+    if let srvpro::Message::DecidePluginList(decide_plugin_list) = process(srvpro::DecidePluginList { enable_plugins: init.enable_plugins.clone() }.into()).await.request {
+        init.enable_plugins = decide_plugin_list.enable_plugins;
+        false
+    } else {
+        log::error!("cannot decide plugin list");
+        true
+    }
+}
+
+
 #[handler(srvpro::Init, priority = 20)]
-#[register_to(SRVPRO_GLOBAL_HANDLERS as GlobalHandler)]
-fn on_init() {
+#[register_to(SRVPRO_GLOBAL_HANDLERS)]
+fn on_init_ygopro() {
     ygopro::init();
+}
+
+#[handler(srvpro::Init)]
+#[register_to(SRVPRO_GLOBAL_HANDLERS)]
+async fn on_init_assemble_configuration(init: &mut srvpro::Init) {
+    process(srvpro::AssembleConfiguration { plugin_names: init.enable_plugins.clone() }.into()).await;
 }

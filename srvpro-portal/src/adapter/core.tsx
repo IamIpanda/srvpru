@@ -1,11 +1,11 @@
 // SRVPRO_PLUGIN_NAME srvpro::core
 import { useEffect, useState } from 'preact/hooks'
-import { BugOutlined, DownloadOutlined } from '@ant-design/icons'
-import { App as AntdApp, Button, Dropdown, Empty, Input, Modal, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd'
+import { DownloadOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons'
+import { App as AntdApp, Button, Dropdown, Empty, Input, Popconfirm, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd'
 import type { PortalManifest } from '@srvpro/portal-sdk'
 import { count_duel_logs, load_duel_logs } from './duel_log'
 import type { DuelLog } from './duel_log'
-import { apply_room_event, on_refresh, watch_rooms } from './roomlist'
+import { apply_room_event, on_refresh, RoomActions, watch_rooms } from './roomlist'
 import type { Room, RoomPlayer } from './roomlist'
 
 const ROOMLIST = 'srvpro_api::plugin::roomlist'
@@ -76,12 +76,6 @@ async function read_manifest(): Promise<PortalManifest | null> {
   return response.ok ? await response.json() as PortalManifest : null
 }
 
-async function load_field(room: string): Promise<unknown> {
-  const response = await srvpro_fetch(`/api/field/${encodeURIComponent(room)}`)
-  if (!response.ok) throw new Error(`无法获取房间 field：${response.status}`)
-  return response.json()
-}
-
 async function download_replay(id: string, index: number, filename: string): Promise<void> {
   const response = await srvpro_fetch(`/api/replay/${encodeURIComponent(id)}/${index}`)
   if (!response.ok) throw new Error(`无法下载录像：${response.status}`)
@@ -108,7 +102,6 @@ export function Playground() {
   const [keyword, set_keyword] = useState('')
   const [loading, set_loading] = useState(false)
   const [page, set_page] = useState(1)
-  const [field, set_field] = useState<{ room: string; text: string } | null>(null)
   const [generation, set_generation] = useState(0)
   const { message } = AntdApp.useApp()
 
@@ -152,14 +145,6 @@ export function Playground() {
     count_duel_logs(keyword).then(set_logs_total).catch(() => set_logs_total(0))
   }, [keyword, generation])
 
-  const show_field = async (room: string) => {
-    try {
-      set_field({ room, text: JSON.stringify(await load_field(room), null, 2) })
-    } catch (failure) {
-      message.error(failure instanceof Error ? failure.message : '无法获取房间 field')
-    }
-  }
-
   const save_replay = async (row: Row, index: number) => {
     try {
       await download_replay(row.replay ?? '', index, `${row.player_a}_vs_${row.player_b}_G${index + 1}.yrp`)
@@ -174,9 +159,9 @@ export function Playground() {
     { title: '玩家A', dataIndex: 'player_a', align: 'end', render: (player: string) => <Highlight text={player} keyword={keyword} /> },
     { title: '比分', width: 60, align: 'center', dataIndex: 'score' },
     { title: '玩家B', dataIndex: 'player_b', render: (player: string) => <Highlight text={player} keyword={keyword} /> },
-    { title: '操作', width: 80, align: 'center', render: (_, row) => row.room === undefined
+    { title: '操作', width: 100, align: 'center', render: (_, row) => row.room === undefined
       ? <Tooltip title="下载录像"><Dropdown trigger={['hover']} disabled={(row.duel_count ?? 0) === 0} menu={{ items: Array.from({ length: row.duel_count ?? 0 }, (_, index) => ({ key: String(index), label: `G${index + 1}`, onClick: () => save_replay(row, index) })) }}><Button type="text" icon={<DownloadOutlined />} /></Dropdown></Tooltip>
-      : <Tooltip title="输出 field"><Button type="text" icon={<BugOutlined />} onClick={() => show_field(row.room ?? '')} /></Tooltip> },
+      : <RoomActions room={row.room} /> },
   ]
 
   const data = [...room_rows.map(room_row), ...logs.map(log_row)]
@@ -185,12 +170,43 @@ export function Playground() {
     <>
       <Input allowClear placeholder="搜索房名 / 玩家..." value={draft} onChange={(event: Event) => set_draft((event.target as HTMLInputElement).value)} onPressEnter={() => { set_keyword(draft); set_page(1) }} style={{ marginBottom: 12 }} />
       <Table columns={columns} dataSource={data} rowKey="key" loading={loading} pagination={{ align: 'center', showSizeChanger: false, pageSize: PAGE_SIZE, total: visible_rooms.length + logs_total, onChange: set_page }} locale={{ emptyText: <Empty /> }} />
-      {field !== null && (
-        <Modal open title={`field：${field.room}`} width={720} footer={null} onCancel={() => set_field(null)}>
-          <pre style={{ margin: 0, maxHeight: '60vh', overflow: 'auto' }}>{field.text}</pre>
-        </Modal>
-      )}
     </>
   )
+}
+
+export function Terminate({ room }: { room: string }) {
+  const { message } = AntdApp.useApp()
+
+  const terminate = async () => {
+    try {
+      const response = await srvpro_fetch(`/api/rooms/${encodeURIComponent(room)}`, { method: 'DELETE' })
+      if (!response.ok) throw new Error(`中止失败：${response.status}`)
+      message.success('房间已中止')
+    } catch (failure) {
+      message.error(failure instanceof Error ? failure.message : '中止失败')
+    }
+  }
+
+  return <Popconfirm title="中止这个房间？" onConfirm={terminate}><Tooltip title="中止"><Button type="text" danger icon={<StopOutlined />} /></Tooltip></Popconfirm>
+}
+
+export function Reload() {
+  const [pending, set_pending] = useState(false)
+  const { message } = AntdApp.useApp()
+
+  const reload = async () => {
+    set_pending(true)
+    try {
+      const response = await srvpro_fetch('/api/plugins/reload', { method: 'POST' })
+      if (!response.ok) throw new Error(`重载失败：${response.status}`)
+      location.reload()
+    } catch (failure) {
+      message.error(failure instanceof Error ? failure.message : '重载失败')
+    } finally {
+      set_pending(false)
+    }
+  }
+
+  return <Tooltip title="重载插件"><Button type="text" danger loading={pending} icon={<ReloadOutlined />} onClick={reload} /></Tooltip>
 }
 

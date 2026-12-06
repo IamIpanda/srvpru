@@ -4,13 +4,12 @@ use axum::Json;
 use axum::Router;
 use axum::extract::Query;
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::post;
 use serde::Deserialize;
 use serde::Serialize;
 use ygopro_data::constants::Color;
 
 use crate::auth;
-use crate::portal::Icon;
 use srvpro::message as srvpro_message;
 use srvpro::room::Request;
 use srvpro::room::ROOMS;
@@ -18,9 +17,6 @@ use srvpro::room::ROOMS;
 /// Name for activitating this module in the plugin system.
 #[distributed_slice(srvpro::plugin::SRVPRO_DEFAULT_ENABLED_PLUGINS)]
 pub static NAME: &'static str = module_path!();
-
-#[distributed_slice(crate::portal::PORTAL_ICONS)]
-static ICON: Icon = Icon { plugin: module_path!(), order: 1, export: "Shout" };
 
 const PERMISSION: &str = "shout";
 
@@ -37,7 +33,7 @@ struct ShoutResult {
 
 #[api]
 fn build_shout_router() -> Router {
-    auth::required(PERMISSION, Router::new().route("/api/shout", get(shout)))
+    auth::required(PERMISSION, Router::new().route("/api/shout", post(shout)))
 }
 
 async fn shout(Query(query): Query<ShoutQuery>) -> Result<Json<ShoutResult>, StatusCode> {

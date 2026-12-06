@@ -19,6 +19,12 @@ export type PortalIcon = {
   export: string
 }
 
+export type PortalRoomAction = {
+  plugin: string
+  order: number
+  export: string
+}
+
 export type PortalConfigFieldKind = 'text' | 'multiline' | 'boolean' | 'select' | 'tags' | 'json'
 
 export type PortalConfigField = {

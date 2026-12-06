@@ -61,11 +61,13 @@ pub struct Configuration {
     pub provider: String,
 }
 
-#[after(srvpro::ConfigurationChanged)]
+#[after(srvpro::AssembleConfiguration)]
 #[register_to(crate::SRVPRO_GLOBAL_HANDLERS as crate::GlobalHandler)]
-fn on_configuration_changed() {
-    let provider = crate::configuration::get_configuration::<Configuration>().map(|configuration| configuration.provider);
-    RECOVER_PROVIDER.store(Arc::new(RECOVER_PROVIDERS.iter().find(|(name, _)| provider.as_deref() == Some(*name)).map(|(_, make)| make())));
+fn on_configuration_changed(assemble_configuration: &srvpro::AssembleConfiguration) {
+    if assemble_configuration.contains(NAME) {
+        let provider = crate::configuration::get_configuration::<Configuration>().map(|configuration| configuration.provider);
+        RECOVER_PROVIDER.store(Arc::new(RECOVER_PROVIDERS.iter().find(|(name, _)| provider.as_deref() == Some(*name)).map(|(_, make)| make())));
+    }
 }
 
 struct RecoverRequest {
@@ -215,6 +217,7 @@ async fn recover_room(room: &mut Room, states: &mut Anymap, command: &mut Recove
     let finish_signal = <DuelHost as RoomProvider<Complex<ctos::Message>, Complex<stoc::Message>>>::get_finish_signal(&mut provider);
     let room_sender = room.request_sender.clone();
     room.provider = Some(Provider::Embedded(provider));
+    room.stoc_streams_guard = Some(Arc::new(ProviderOutputSentinel(room_sender.clone())));
     room.request_sender.unbounded_send(Request::Ex(srvpro::CreateProvider.into(), 0)).ok();
     states.insert(replay.host_info());
     states.insert(ProviderType::Embedded);
@@ -324,10 +327,12 @@ fn install(room: &mut Room, mut virtual_player: VirtualPlayer, name: String, dec
     virtual_player.player.states.insert(host);
     let position = room.players.insert(virtual_player.player);
     let sender = room.request_sender.clone();
+    let stoc_stream_guard = room.stoc_streams_guard.clone();
     tokio::spawn(async move {
         while let Some(message) = virtual_player.server_to_client_stream.next().await {
             sender.unbounded_send(Request::STOC(message, position)).ok();
         }
+        drop(stoc_stream_guard);
     });
     position
 }

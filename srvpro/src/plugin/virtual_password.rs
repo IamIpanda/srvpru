@@ -1,7 +1,6 @@
 //! Virtual passwords: everything after `$` is dropped from player and room names, so several
 //! passwords open the same room.
 
-use ygopro::player;
 use ygopro_data::message::ctos;
 use ygopro_derive::handler;
 use ygopro_derive::register_to;

@@ -1,7 +1,7 @@
 /**
- * The modules the host owns. Pages must never bundle them: a second copy of
- * preact breaks hooks and a second copy of antd breaks its context, both
- * silently, as a blank page.
+ * The modules the host owns. Plugin bundles must never include them: a second
+ * copy of preact breaks hooks and a second copy of antd breaks its context,
+ * both silently, as a blank page.
  *
  * Every entry name here is also the file name the vendor build emits, so
  * `IMPORT_MAP` and `VENDOR_ENTRIES` have to stay in step.
